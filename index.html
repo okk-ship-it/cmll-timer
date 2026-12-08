@@ -1070,7 +1070,7 @@
                 {{ cubeConnected ? '已连接' : '未连接' }}
               </span>
             </div>
-            <twisty-player id="player" puzzle="3x3x3" visualization="3D" background="none" control-panel="none"></twisty-player>
+            <twisty-player id="player" puzzle="3x3x3" visualization="3D" background="none" control-panel="none" experimental-setup-alg="x2 y2"></twisty-player>
             <button 
               class="cube-btn" 
               :class="{ disconnect: cubeConnected }"
