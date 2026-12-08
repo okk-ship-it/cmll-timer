@@ -628,39 +628,300 @@
       font-family: monospace;
     }
 
-    @media (max-width: 1024px) {
+    /* ---------- 手机横屏：左（记录/设置） + 中（打乱/计时） + 右（3D 镜像） ---------- */
+    @media (orientation: landscape) and (max-width: 1200px) and (pointer: coarse) {
+      body {
+        padding-top: 4px;
+        padding-bottom: 4px;
+        padding-left: max(4px, env(safe-area-inset-left));
+        padding-right: max(4px, env(safe-area-inset-right));
+      }
       .main-layout {
-        flex-direction: column;
-        height: auto;
+        flex-direction: row;
+        gap: 8px;
+        height: calc(100vh - 8px);
+        height: calc(100dvh - 8px);
       }
       .left-panel {
-        width: 100%;
-        height: 400px;
+        width: 32%;
+        min-width: 220px;
+        max-width: 340px;
+        height: 100%;
+      }
+      .left-card {
+        padding: 8px;
+        border-radius: 18px;
       }
       .right-main {
-        min-height: 600px;
+        flex: 1;
+        min-width: 0;
       }
       .right-timer-card {
-        padding: 1.5rem;
-        padding-bottom: 420px; 
+        display: flex;
+        flex-direction: row;
+        gap: 8px;
+        padding: 8px;
+        border-radius: 20px;
+        height: 100%;
       }
+      .center-content {
+        flex: 1;
+        min-width: 0;
+        padding: 0;
+        justify-content: center;
+      }
+      .scramble-section {
+        max-width: none;
+        margin-bottom: 10px;
+      }
+      .scramble-label {
+        font-size: 0.62rem;
+        letter-spacing: 1px;
+        margin-bottom: 4px;
+      }
+      .scramble-display {
+        padding: 8px 10px;
+        border-radius: 14px;
+      }
+      .scramble-text {
+        font-size: clamp(1rem, 2.2vw, 1.3rem);
+        letter-spacing: 1.5px;
+        word-spacing: 5px;
+        line-height: 1.35;
+      }
+      .error-tip {
+        margin-top: 4px;
+        font-size: 0.7rem;
+        line-height: 1.25;
+        height: auto;
+        min-height: 14px;
+      }
+      .timer-section {
+        max-width: none;
+      }
+      .timer-display {
+        font-size: clamp(2.5rem, 6vw, 3.5rem);
+        letter-spacing: 3px;
+        padding: 0.25rem 0.6rem;
+        border-radius: 28px;
+      }
+      .timer-helper {
+        margin-top: 8px;
+        font-size: 0.75rem;
+        gap: 8px;
+      }
+      .key-badge {
+        font-size: 0.75rem;
+        padding: 0.15rem 0.6rem;
+      }
+
+      .mode-switch {
+        margin-bottom: 6px;
+        padding: 3px;
+      }
+      .mode-btn {
+        padding: 4px 6px;
+        font-size: 0.7rem;
+        letter-spacing: 0.5px;
+      }
+      .stats-panel {
+        margin-bottom: 6px !important;
+        padding: 5px 4px !important;
+      }
+      .stat-label {
+        font-size: 0.58rem;
+        letter-spacing: 0.5px;
+        margin-bottom: 2px;
+      }
+      .stat-value {
+        font-size: 1rem;
+      }
+      .settings-box {
+        margin-bottom: 6px;
+        padding: 5px;
+        gap: 6px;
+      }
+      .setting-item {
+        font-size: 0.62rem;
+        gap: 3px;
+      }
+      .setting-item input {
+        padding: 2px 4px;
+        font-size: 0.7rem;
+      }
+      .tab-bar {
+        gap: 4px;
+        margin-bottom: 6px;
+      }
+      .tab-btn {
+        padding: 4px 6px;
+        font-size: 0.68rem;
+        gap: 3px;
+        border-radius: 20px;
+      }
+      .tab-btn .badge {
+        padding: 0 4px;
+        font-size: 0.6rem;
+      }
+      .history-item {
+        padding: 5px 7px;
+        border-radius: 12px;
+        gap: 3px;
+      }
+      .history-main {
+        gap: 6px;
+      }
+      .history-time {
+        font-size: 0.95rem;
+      }
+      .history-scramble {
+        font-size: 0.68rem;
+      }
+      .checkbox-wrapper input[type="checkbox"] {
+        width: 14px;
+        height: 14px;
+      }
+      .delete-single {
+        font-size: 0.95rem;
+        padding: 0 4px;
+      }
+      .clear-btn-fixed {
+        padding: 5px;
+        font-size: 0.68rem;
+        margin-top: 6px;
+        border-radius: 20px;
+      }
+      .empty-history,
+      .empty-error {
+        padding: 0.8rem;
+        font-size: 0.75rem;
+      }
+      .error-item {
+        padding: 6px 8px;
+        border-radius: 12px;
+        gap: 4px;
+      }
+      .error-scramble,
+      .error-solution {
+        font-size: 0.7rem;
+      }
+      .error-label {
+        font-size: 0.6rem;
+      }
+
       .cube-widget {
-        position: relative;
-        bottom: auto;
-        right: auto;
-        width: 100%;
-        height: 320px; 
-        margin-top: 20px;
+        position: static !important;
+        width: 36% !important;
+        max-width: 235px !important;
+        min-width: 150px !important;
+        height: 100% !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+        padding: 6px !important;
+        gap: 4px !important;
+        border-radius: 14px !important;
+      }
+      .cube-header {
+        font-size: 0.68rem;
+      }
+      .cube-status {
+        font-size: 0.58rem;
+      }
+      .cube-widget twisty-player {
+        flex: 1;
+        min-height: 0;
+        border-radius: 10px;
+      }
+      .cube-btn {
+        padding: 4px 6px;
+        font-size: 0.62rem;
+      }
+      .cube-hint {
+        font-size: 0.55rem;
+        line-height: 1.35;
+        padding: 4px 5px;
+        border-radius: 8px;
+      }
+      .data-row {
+        font-size: 0.55rem;
       }
       .resize-handle {
         display: none;
       }
-      .timer-display {
-        font-size: 4rem;
-        letter-spacing: 4px;
+    }
+
+    /* ---------- 手机竖屏：计时器在上，记录/设置在下 ---------- */
+    @media (orientation: portrait) and (max-width: 1200px) and (pointer: coarse) {
+      body {
+        padding: 8px;
+      }
+      .main-layout {
+        flex-direction: column;
+        height: auto;
+        min-height: calc(100vh - 16px);
+        min-height: calc(100dvh - 16px);
+        gap: 10px;
+      }
+      .right-main {
+        order: -1;
+      }
+      .right-timer-card {
+        padding: 1rem;
+        border-radius: 24px;
+        height: auto;
+      }
+      .center-content {
+        padding: 0 0 8px;
+      }
+      .scramble-section {
+        margin-bottom: 1.2rem;
       }
       .scramble-text {
         font-size: 1.5rem;
+        letter-spacing: 2px;
+        word-spacing: 6px;
+      }
+      .timer-display {
+        font-size: clamp(2.8rem, 12vw, 4rem);
+        letter-spacing: 3px;
+        padding: 0.3rem 0.8rem;
+      }
+      .timer-helper {
+        margin-top: 10px;
+      }
+      .cube-widget {
+        position: static !important;
+        width: 100% !important;
+        height: auto !important;
+        min-width: 0 !important;
+        min-height: 0 !important;
+        margin: 12px 0 0 !important;
+        padding: 10px !important;
+      }
+      .cube-widget twisty-player {
+        flex: none;
+        height: 200px;
+        min-height: 0;
+      }
+      .resize-handle {
+        display: none;
+      }
+      .left-panel {
+        width: 100%;
+        height: auto;
+      }
+      .left-card {
+        height: auto;
+        max-height: 70vh;
+      }
+      .stats-panel {
+        margin-bottom: 8px !important;
+      }
+      .settings-box {
+        margin-bottom: 8px;
+      }
+      .tab-content {
+        min-height: 100px;
       }
     }
   </style>
@@ -823,6 +1084,9 @@
               <span>电量: <strong id="battery">—</strong></span>
               <span>陀螺仪: <span id="gyro-data">—</span></span>
             </div>
+            <div class="data-row" v-if="cubeMac" @click="copyCubeMac" title="点击复制 MAC" style="cursor: pointer;">
+              <span>MAC: <strong>{{ cubeMac }}</strong></span>
+            </div>
           </div>
         </div>
       </div>
@@ -902,9 +1166,13 @@
       return alg.trim().split(/\s+/).reverse().map(invertSingleMove).join(" ");
     }
 
-    const CMLL_SOLVED_REGEX = /^U[URFDLB]U[URFDLB]U[URFDLB]U[URFDLB]UR[URFDLB]RRRRRRRF[URFDLB]FFFFF[URFDLB]FD[URFDLB]DDDDD[URFDLB]DL[URFDLB]LLLLLLLB[URFDLB]BBBBB[URFDLB]B$/;
-    const F2L_SOLVED_REGEX = /^[URFDLB][URFDLB][URFDLB][URFDLB]U[URFDLB][URFDLB][URFDLB][URFDLB][URFDLB][URFDLB][URFDLB]RRRRRR[URFDLB][URFDLB][URFDLB]FFFFFFDDDDDDDDD[URFDLB][URFDLB][URFDLB]LLLLLL[URFDLB][URFDLB][URFDLB]BBBBBB$/;
+    // 黄底
+    // const CMLL_SOLVED_REGEX = /^U[URFDLB]U[URFDLB]U[URFDLB]U[URFDLB]UR[URFDLB]RRRRRRRF[URFDLB]FFFFF[URFDLB]FD[URFDLB]DDDDD[URFDLB]DL[URFDLB]LLLLLLLB[URFDLB]BBBBB[URFDLB]B$/;
+    // const F2L_SOLVED_REGEX = /^[URFDLB][URFDLB][URFDLB][URFDLB]U[URFDLB][URFDLB][URFDLB][URFDLB][URFDLB][URFDLB][URFDLB]RRRRRR[URFDLB][URFDLB][URFDLB]FFFFFFDDDDDDDDD[URFDLB][URFDLB][URFDLB]LLLLLL[URFDLB][URFDLB][URFDLB]BBBBBB$/;
 
+    // 白底
+    const CMLL_SOLVED_REGEX = /^U[URFDLB]UUUUU[URFDLB]URRRRRRR[URFDLB]RF[URFDLB]FFFFF[URFDLB]FD[URFDLB]D[URFDLB]D[URFDLB]D[URFDLB]DLLLLLLL[URFDLB]LB[URFDLB]BBBBB[URFDLB]B$/;
+    const F2L_SOLVED_REGEX = /^UUUUUUUUURRRRRR[URFDLB][URFDLB][URFDLB]FFFFFF[URFDLB][URFDLB][URFDLB][URFDLB][URFDLB][URFDLB][URFDLB]D[URFDLB][URFDLB][URFDLB][URFDLB]LLLLLL[URFDLB][URFDLB][URFDLB]BBBBBB[URFDLB][URFDLB][URFDLB]$/;
     const SOLVED_REGEX_BY_MODE = {
       cmll: CMLL_SOLVED_REGEX,
       f2l: F2L_SOLVED_REGEX
@@ -985,6 +1253,32 @@
       } catch (e) {}
     }
 
+    // GAN 魔方解密协议需要蓝牙 MAC：桌面 Chrome 能自动从广播里读到，手机通常读不到，需要手动输入一次
+    const GAN_MAC_STORAGE_PREFIX = 'gan_cube_mac_';
+
+    function loadSavedGanMac(device) {
+      try {
+        if (!device || !device.id) return null;
+        return localStorage.getItem(GAN_MAC_STORAGE_PREFIX + device.id) || null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function saveGanMac(device, mac) {
+      try {
+        if (device && device.id && mac) {
+          localStorage.setItem(GAN_MAC_STORAGE_PREFIX + device.id, mac);
+        }
+      } catch (e) {}
+    }
+
+    function normalizeMacInput(input) {
+      const compact = String(input || '').trim().replace(/[:\s-]/g, '').toLowerCase();
+      if (!/^[0-9a-f]{12}$/.test(compact)) return null;
+      return compact.toUpperCase().match(/.{2}/g).join(':');
+    }
+
     // Web Bluetooth 的环境检测：不满足条件时给出明确原因，避免点击后毫无反应
     function getBluetoothBlockReason() {
       const ua = navigator.userAgent || '';
@@ -1012,6 +1306,7 @@
         const mode = ref(storedMode === 'f2l' ? 'f2l' : 'cmll');
         document.title = `${mode.value === 'f2l' ? 'F2L' : 'CMLL'} 计时器 · 智能魔方同步`;
         const bluetoothBlockReason = ref(getBluetoothBlockReason());
+        const cubeMac = ref('');
 
         const currentObj = ref(generateRandomScrambleObj(mode.value));
         const currentScramble = computed(() => currentObj.value.scramble);
@@ -1023,26 +1318,73 @@
           localStorage.setItem('limit_solve', limitSolve.value);
         };
 
+
+        // 黄底
+        // function translateToHardware(humanStr) {
+        //   const moves = humanStr.split(' ').filter(s => s);
+        //   const hardwareMoves = [];
+        //   const rotMap = { 'r': { 'U': 'F', 'F': 'D', 'D': 'B', 'B': 'U' }, "r'": { 'U': 'B', 'B': 'D', 'D': 'F', 'F': 'U' }, 'r2': { 'U': 'D', 'D': 'U', 'F': 'B', 'B': 'F' } };
+        //   let currentMap = { 'U': 'U', 'F': 'F', 'D': 'D', 'B': 'B', 'R': 'R', 'L': 'L' };
+        //   for (let i = 0; i < moves.length; i++) {
+        //     let m = moves[i]; const face = m[0]; const suffix = m.slice(1); 
+        //     if (face === 'r') {
+        //       hardwareMoves.push('L' + suffix);
+        //       const mapRule = rotMap[face + suffix];
+        //       let newMap = { ...currentMap };
+        //       for (let key of ['U', 'F', 'D', 'B']) {
+        //         for (let originFace in currentMap) {
+        //           if (currentMap[originFace] === key) { newMap[originFace] = mapRule[key]; }
+        //         }
+        //       }
+        //       currentMap = newMap; continue;
+        //     }
+        //     const translatedFace = currentMap[face] || face;
+        //     hardwareMoves.push(translatedFace + suffix);
+        //   }
+        //   return hardwareMoves;
+        // }
+        
+        // 白底（黄顶）坐标：相对硬件默认坐标（白顶）整体转 180°：U<->D, R<->L, F/B 不变
         function translateToHardware(humanStr) {
           const moves = humanStr.split(' ').filter(s => s);
           const hardwareMoves = [];
-          const rotMap = { 'r': { 'U': 'F', 'F': 'D', 'D': 'B', 'B': 'U' }, "r'": { 'U': 'B', 'B': 'D', 'D': 'F', 'F': 'U' }, 'r2': { 'U': 'D', 'D': 'U', 'F': 'B', 'B': 'F' } };
-          let currentMap = { 'U': 'U', 'F': 'F', 'D': 'D', 'B': 'B', 'R': 'R', 'L': 'L' };
+
+          const mirrorFace = { 'U': 'D', 'D': 'U', 'R': 'L', 'L': 'R', 'F': 'F', 'B': 'B' };
+
+          // 宽层转动时，硬件会把「保持不动的那一侧」报成转动；
+          // 同时核心整体转了一下，后续面的映射要跟着更新（这里用右复合）。
+          const rotMap = {
+            'r':  { 'U': 'F', 'F': 'D', 'D': 'B', 'B': 'U' },
+            "r'": { 'U': 'B', 'B': 'D', 'D': 'F', 'F': 'U' },
+            'r2': { 'U': 'D', 'D': 'U', 'F': 'B', 'B': 'F' },
+            'l':  { 'U': 'B', 'B': 'D', 'D': 'F', 'F': 'U' },
+            "l'": { 'U': 'F', 'F': 'D', 'D': 'B', 'B': 'U' },
+            'l2': { 'U': 'D', 'D': 'U', 'F': 'B', 'B': 'F' }
+          };
+
+          let currentMap = { ...mirrorFace };
+
           for (let i = 0; i < moves.length; i++) {
-            let m = moves[i]; const face = m[0]; const suffix = m.slice(1); 
-            if (face === 'r') {
-              hardwareMoves.push('L' + suffix);
-              const mapRule = rotMap[face + suffix];
-              let newMap = { ...currentMap };
-              for (let key of ['U', 'F', 'D', 'B']) {
-                for (let originFace in currentMap) {
-                  if (currentMap[originFace] === key) { newMap[originFace] = mapRule[key]; }
-                }
+            const m = moves[i];
+            const face = m[0];
+            const suffix = m.slice(1);
+
+            if (face === 'r' || face === 'l') {
+              // 宽 r 不动的是人类的 L 面，宽 l 不动的是人类的 R 面
+              const stationaryFace = face === 'r' ? 'L' : 'R';
+              hardwareMoves.push(currentMap[stationaryFace] + suffix);
+
+              const mapRule = rotMap[m] || {};
+              const newMap = { ...currentMap };
+              for (const originFace in currentMap) {
+                const mapped = mapRule[originFace] || originFace;
+                newMap[originFace] = currentMap[mapped];
               }
-              currentMap = newMap; continue;
+              currentMap = newMap;
+              continue;
             }
-            const translatedFace = currentMap[face] || face;
-            hardwareMoves.push(translatedFace + suffix);
+
+            hardwareMoves.push((currentMap[face] || face) + suffix);
           }
           return hardwareMoves;
         }
@@ -1375,6 +1717,40 @@
           processSingleMove(moveStr);
         };
 
+        // GAN 连接失败时，库会回调这里索要 MAC。手机浏览器读不到广播 MAC，所以向用户要一次
+        const requestGanMac = async (device) => {
+          const deviceName = (device && device.name) || 'GAN 魔方';
+          let preset = loadSavedGanMac(device) || '';
+          while (true) {
+            const input = prompt(
+              '连接 GAN 魔方（' + deviceName + '）需要它的蓝牙 MAC 地址。\n' +
+              '手机浏览器读不到蓝牙广播里的 MAC，所以需要手动填写一次。\n\n' +
+              '在哪查看：在电脑 Chrome 上打开本页并连接一次魔方，3D 镜像下方会显示「MAC」。\n' +
+              '也可以查看魔方包装/说明书上的地址。\n\n' +
+              '格式：AA:BB:CC:DD:EE:FF',
+              preset
+            );
+            if (input === null) return null;
+            const mac = normalizeMacInput(input);
+            if (mac) {
+              saveGanMac(device, mac);
+              return mac;
+            }
+            alert('MAC 地址格式不正确：需要 12 位十六进制，例如 AA:BB:CC:DD:EE:FF。');
+            preset = input;
+          }
+        };
+
+        const copyCubeMac = async () => {
+          if (!cubeMac.value) return;
+          try {
+            await navigator.clipboard.writeText(cubeMac.value);
+            alert('MAC 已复制：' + cubeMac.value);
+          } catch (e) {
+            alert('MAC：' + cubeMac.value + '\n（复制失败，请手动记下）');
+          }
+        };
+
         const connectCube = async () => {
           if (cubeConnecting.value) return;
 
@@ -1392,12 +1768,23 @@
 
           try {
             // 先调用 connectSmartCube（内部会 requestDevice），确保仍处于用户点击手势中
-            cube = await window.connectSmartCube();
+            // GAN 魔方需要 MAC：桌面浏览器能自动读广播，手机读不到时回退到手动输入
+            cube = await window.connectSmartCube({
+              getSavedMacAddress: async (device) => loadSavedGanMac(device),
+              requestMacAddress: requestGanMac
+            });
             // 3D 模型只影响镜像显示，加载失败也不该阻断连接
             try {
               kpuzzle = await window.puzzles["3x3x3"].kpuzzle();
             } catch (e) {
               console.error('3D 模型加载失败:', e);
+            }
+            // 记住 GAN 的 MAC，下次连接（尤其是手机）就不用再输入
+            if (cube && cube.macAddress && String(cube.protocol || '').startsWith('gan')) {
+              cubeMac.value = cube.macAddress;
+              saveGanMac(cube.device, cube.macAddress);
+            } else {
+              cubeMac.value = '';
             }
             cubeConnected.value = true;
             cubeConnecting.value = false;
@@ -1484,9 +1871,20 @@
             cubeConnected.value = false;
             cubeConnecting.value = false;
             const msg = (error && (error.message || error.name)) ? String(error.message || error.name) : String(error);
+            if (/MAC address is required/i.test(msg)) {
+              alert(
+                '连接 GAN 魔方失败：缺少蓝牙 MAC 地址。\n\n' +
+                '请再点一次“连接魔方”，在弹出的输入框里填写 MAC。\n' +
+                'MAC 可以在电脑 Chrome 上打开本页、连接一次魔方后，从 3D 镜像下方的「MAC」一行查看（点击可复制）。'
+              );
+              return;
+            }
             let extra = '';
             if (/gesture|activation|permission|security/i.test(msg)) {
               extra = '\n（浏览器要求连接必须由点击直接触发，请再点一次“连接魔方”）';
+            }
+            if (/timed out|MAC/i.test(msg)) {
+              extra += '\n（如果刚输入过 MAC，请确认它和魔方一致；可再点一次连接重新输入）';
             }
             alert('连接魔方失败：' + msg + extra);
           }
@@ -1504,6 +1902,7 @@
           } catch (e) {}
           cube = null;
           cubeConnected.value = false;
+          cubeMac.value = '';
           const b = document.getElementById('battery'); if (b) b.textContent = '—';
           const g = document.getElementById('gyro-data'); if (g) g.textContent = '—';
           const twistyPlayer = document.getElementById('player');
@@ -1523,7 +1922,7 @@
           history, reversedHistory, errorScrambles, reversedErrorScrambles,
           isMobile, deleteRecord, deleteErrorItem, clearHistory, clearAllErrors, formatTime,
           correctCount, errorCount, avgCorrectTime, leftTab, expandedHistoryId, toggleHistoryExpand,
-          cubeConnected, cubeConnecting, connectCube, disconnectCube, bluetoothBlockReason,
+          cubeConnected, cubeConnecting, connectCube, disconnectCube, bluetoothBlockReason, cubeMac, copyCubeMac,
           cubeWidgetRef, cubeWidgetStyle, startResize,
           limitObs, limitSolve, saveSettings
         };
