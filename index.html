@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>CMLL 计时器 · 智能魔方同步</title>
+  <title>CMLL / F2L 计时器 · 智能魔方同步</title>
   <style>
     * {
       box-sizing: border-box;
@@ -274,6 +274,50 @@
       background: rgba(220, 80, 80, 0.25);
     }
 
+    .mode-switch {
+      display: flex;
+      gap: 6px;
+      padding: 4px;
+      margin-bottom: 12px;
+      background: #101623;
+      border: 1px solid #2a3a55;
+      border-radius: 40px;
+      flex-shrink: 0;
+    }
+    .mode-btn {
+      flex: 1;
+      padding: 0.55rem 0.8rem;
+      border: none;
+      border-radius: 30px;
+      background: transparent;
+      color: #8892b0;
+      font-weight: 700;
+      font-size: 0.85rem;
+      letter-spacing: 1px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .mode-btn:hover {
+      color: #b7c6e0;
+    }
+    .mode-btn.active {
+      background: #1f2a3f;
+      color: #b3e0ff;
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.4);
+    }
+    .mode-pill {
+      display: inline-block;
+      padding: 0.1rem 0.7rem;
+      margin-right: 6px;
+      border-radius: 20px;
+      background: #1f2a3f;
+      border: 1px solid #3e4a6b;
+      color: #b3e0ff;
+      font-size: 0.75rem;
+      letter-spacing: 1px;
+      vertical-align: middle;
+    }
+
     .stats-panel {
       display: flex;
       justify-content: space-around;
@@ -508,6 +552,18 @@
       cursor: not-allowed;
     }
 
+    .cube-hint {
+      font-size: 0.72rem;
+      line-height: 1.5;
+      color: #ff9e9e;
+      background: rgba(220, 80, 80, 0.1);
+      border: 1px solid #7a3e3e;
+      border-radius: 12px;
+      padding: 6px 9px;
+      flex-shrink: 0;
+      word-break: break-word;
+    }
+
     .data-row {
       font-size: 0.75rem;
       color: #97a9c7;
@@ -615,6 +671,11 @@
       
       <div class="left-panel">
         <div class="card left-card">
+          <div class="mode-switch">
+            <button class="mode-btn" :class="{ active: mode === 'cmll' }" @click="switchMode('cmll')">CMLL</button>
+            <button class="mode-btn" :class="{ active: mode === 'f2l' }" @click="switchMode('f2l')">F2L</button>
+          </div>
+
           <div class="stats-panel" style="margin-top: 0; margin-bottom: 16px; padding: 0.8rem;">
             <div class="stat-item">
               <div class="stat-label">正确总次数</div>
@@ -705,6 +766,7 @@
           <div class="center-content">
             <div class="scramble-section">
               <div class="scramble-label">
+                <span class="mode-pill">{{ mode === 'f2l' ? 'F2L' : 'CMLL' }}</span>
                 {{ statusText }}
               </div>
               <div class="scramble-display" :class="{ 'error-flash': hasError }">
@@ -756,6 +818,7 @@
             >
               {{ cubeConnecting ? '连接中…' : (cubeConnected ? '断开连接' : '连接魔方') }}
             </button>
+            <div class="cube-hint" v-if="bluetoothBlockReason">⚠️ {{ bluetoothBlockReason }}</div>
             <div class="data-row">
               <span>电量: <strong id="battery">—</strong></span>
               <span>陀螺仪: <span id="gyro-data">—</span></span>
@@ -781,9 +844,9 @@
   </script>
 
   <script>
-    const { createApp, ref, computed, onMounted, onUnmounted, watch } = Vue;
+    const { createApp, ref, computed, reactive, onMounted, onUnmounted, watch } = Vue;
 
-    const RAW_ALGS = [
+    const RAW_CMLL_ALGS = [
       "R U R' F' R U R' U' R' F R2 U' R'", "F R U' R' U' R U R' F' R U R' U' R' F R F'",
       "U R U R' U R U' R' U R U2 R'", "F R U R' U' R U R' U' R U R' U' F'",
       "R' F2 D R2 U R2 D' F2 R", "U2 r U' r2 D' r U' r' D r2 U r'",
@@ -807,6 +870,27 @@
       "U2 R U2 R2 F R F' R U2 R'", "U R' U2 R' D' R U2 R' D R2"
     ];
 
+
+    const RAW_F2L_ALGS = [
+      "F R' F' R", "F' U' F", "F R' F' R", "R U R'",
+      "U' R U R' U2 R U' R'", "U' r U' R' U R U r'", 
+      "U' R U2 R' U' R U2 R'", "r' U2 R2 U R2 U r",
+      "U' R U' R' U F' U' F", "U' R U R' U R U R'",
+      "U' R U2 R' U F' U' F", "R U' R' U R U' R' U2 R U' R'",
+      "R U' R' U R' F R F' R U' R'", "U' R U' R' U R U R'",
+      "R U R' U2 R U' R' U R U' R'", "R U' R' U2 F' U' F",
+      "R U2 R' U' R U R'", "F' U2 F U F' U' F", "U R U2 R' U R U' R'",
+      "U' R U' R2 F R F' R U' R'", "U2 R U R' U R U' R'",
+      "r U' r' U2 r U r'", "U R U' R' U' R U' R' U R U' R'",
+      "F U R U' R' F' R U' R'", "U' R' F R F' R U R'", "U R U' R' F R' F' R",
+      "R U' R' U R U' R'", "R U R' U' F R' F' R", "R' F R F' U R U' R'",
+      "R U R' U' R U R'", "U' R' F R F' R U' R'", "U R U' R' U R U' R' U R U' R'",
+      "U' R U' R' U2 R U' R'", "U R U R' U2 R U R'", "U' R U R' U F' U' F",
+      "U F' U' F U' R U R'", "R2 U2 F R2 F' U2 R' U R'", "R U' R' U' R U R' U2 R U' R'",
+      "R U' R' U R U2 R' U R U' R'", "r U' r' U2 r U r' R U R'",
+      "R U' R' r U' r' U2 r U r'"
+    ];
+    
     function invertSingleMove(move) {
       if (move.includes("2")) return move;
       if (move.includes("'")) return move.replace("'", "");
@@ -818,38 +902,70 @@
       return alg.trim().split(/\s+/).reverse().map(invertSingleMove).join(" ");
     }
 
-    const BASE_SCRAMBLES_WITH_SOLUTION = RAW_ALGS.map(raw => ({
-      scramble: invertAlg(raw),
-      solution: raw
-    }));
+    const CMLL_SOLVED_REGEX = /^U[URFDLB]U[URFDLB]U[URFDLB]U[URFDLB]UR[URFDLB]RRRRRRRF[URFDLB]FFFFF[URFDLB]FD[URFDLB]DDDDD[URFDLB]DL[URFDLB]LLLLLLLB[URFDLB]BBBBB[URFDLB]B$/;
+    const F2L_SOLVED_REGEX = /^[URFDLB][URFDLB][URFDLB][URFDLB]U[URFDLB][URFDLB][URFDLB][URFDLB][URFDLB][URFDLB][URFDLB]RRRRRR[URFDLB][URFDLB][URFDLB]FFFFFFDDDDDDDDD[URFDLB][URFDLB][URFDLB]LLLLLL[URFDLB][URFDLB][URFDLB]BBBBBB$/;
 
-    function generateRandomScrambleObj() {
-      const idx = Math.floor(Math.random() * BASE_SCRAMBLES_WITH_SOLUTION.length);
-      const item = BASE_SCRAMBLES_WITH_SOLUTION[idx];
-      let scrambleStr = item.scramble;
-      const solutionStr = item.solution;
+    const SOLVED_REGEX_BY_MODE = {
+      cmll: CMLL_SOLVED_REGEX,
+      f2l: F2L_SOLVED_REGEX
+    };
 
-      let moves = scrambleStr.split(' ');
+    const ALG_LISTS_BY_MODE = {
+      cmll: RAW_CMLL_ALGS,
+      f2l: RAW_F2L_ALGS
+    };
+
+    const BASE_SCRAMBLES_BY_MODE = {};
+    Object.keys(ALG_LISTS_BY_MODE).forEach(modeKey => {
+      BASE_SCRAMBLES_BY_MODE[modeKey] = ALG_LISTS_BY_MODE[modeKey].map(raw => ({
+        scramble: invertAlg(raw),
+        solution: raw
+      }));
+    });
+
+    const lastScrambleIndexByMode = { cmll: -1, f2l: -1 };
+
+    function generateRandomScrambleObj(mode = 'cmll') {
+      const list = BASE_SCRAMBLES_BY_MODE[mode] || BASE_SCRAMBLES_BY_MODE.cmll;
+      let idx = Math.floor(Math.random() * list.length);
+      // 避免连续出现同一条公式
+      if (list.length > 1 && idx === lastScrambleIndexByMode[mode]) {
+        idx = (idx + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length;
+      }
+      lastScrambleIndexByMode[mode] = idx;
+      const item = list[idx];
+
+      // F2L：直接使用公式的逆序列，保证按原公式复原后完全回到已还原状态
+      if (mode === 'f2l') {
+        return { scramble: item.scramble, solution: item.solution };
+      }
+
+      // CMLL：去掉末尾的 U 层调整，再随机补一个 AUF，练习不同朝向
+      let moves = item.scramble.split(' ');
       if (moves.length > 0) {
         const lastMove = moves[moves.length - 1];
         if (lastMove === 'U' || lastMove === "U'" || lastMove === 'U2') {
           moves.pop();
         }
       }
-      let cleanScramble = moves.join(' ');
-
+      const cleanScramble = moves.join(' ');
       const aufSuffixes = ["U", "U'", "U2"];
       const randomSuffix = aufSuffixes[Math.floor(Math.random() * aufSuffixes.length)];
-      
+
       return {
         scramble: `${cleanScramble} ${randomSuffix}`,
-        solution: solutionStr
+        solution: item.solution
       };
     }
 
-    function loadHistoryFromStorage() {
+    const HISTORY_STORAGE_KEYS = {
+      cmll: 'cmll_timer_history',
+      f2l: 'f2l_timer_history'
+    };
+
+    function loadHistoryFromStorage(mode) {
       try {
-        const stored = localStorage.getItem('cmll_timer_history');
+        const stored = localStorage.getItem(HISTORY_STORAGE_KEYS[mode]);
         if (stored) {
           const parsed = JSON.parse(stored);
           return parsed.map(item => ({
@@ -863,29 +979,41 @@
       return [];
     }
 
-    function saveHistoryToStorage(historyArray) {
+    function saveHistoryToStorage(mode, historyArray) {
       try {
-        localStorage.setItem('cmll_timer_history', JSON.stringify(historyArray));
+        localStorage.setItem(HISTORY_STORAGE_KEYS[mode], JSON.stringify(historyArray));
       } catch (e) {}
     }
 
-    function loadErrorsFromStorage() {
-      try {
-        const stored = localStorage.getItem('cmll_error_scrambles');
-        if (stored) return JSON.parse(stored);
-      } catch (e) {}
-      return [];
-    }
-
-    function saveErrorsToStorage(errorsArray) {
-      try {
-        localStorage.setItem('cmll_error_scrambles', JSON.stringify(errorsArray));
-      } catch (e) {}
+    // Web Bluetooth 的环境检测：不满足条件时给出明确原因，避免点击后毫无反应
+    function getBluetoothBlockReason() {
+      const ua = navigator.userAgent || '';
+      const isIOS = /iPhone|iPad|iPod/i.test(ua);
+      const isSecure = window.isSecureContext === true;
+      const hasBluetooth = !!navigator.bluetooth;
+      if (isIOS) {
+        return 'iPhone / iPad 的浏览器（Safari、微信等）不支持 Web Bluetooth，请改用安卓手机的 Chrome 或 Edge。';
+      }
+      if (!hasBluetooth) {
+        if (!isSecure) {
+          return '当前页面不是 HTTPS（或 localhost），浏览器已禁用 Web Bluetooth，所以点击按钮不会弹出选择框。请通过 HTTPS 地址打开本页面后再连接。';
+        }
+        return '当前浏览器不支持 Web Bluetooth，请使用安卓 Chrome / Edge（或电脑上的 Chrome / Edge）。';
+      }
+      if (!isSecure) {
+        return 'Web Bluetooth 只允许在 HTTPS 或 localhost 下使用，请改用 HTTPS 打开本页面。';
+      }
+      return '';
     }
 
     const app = createApp({
       setup() {
-        const currentObj = ref(generateRandomScrambleObj());
+        const storedMode = localStorage.getItem('alg_mode');
+        const mode = ref(storedMode === 'f2l' ? 'f2l' : 'cmll');
+        document.title = `${mode.value === 'f2l' ? 'F2L' : 'CMLL'} 计时器 · 智能魔方同步`;
+        const bluetoothBlockReason = ref(getBluetoothBlockReason());
+
+        const currentObj = ref(generateRandomScrambleObj(mode.value));
         const currentScramble = computed(() => currentObj.value.scramble);
         
         const limitObs = ref(parseFloat(localStorage.getItem('limit_obs')) || 15);
@@ -965,8 +1093,21 @@
           return '';
         });
 
-        const history = ref(loadHistoryFromStorage());
-        const errorScrambles = ref(loadErrorsFromStorage());
+        const historyStore = reactive({
+          cmll: loadHistoryFromStorage('cmll'),
+          f2l: loadHistoryFromStorage('f2l')
+        });
+        const history = computed(() => historyStore[mode.value]);
+        // 错误公式由当前模式的成绩记录推导，切换模式时自动切换
+        const errorScrambles = computed(() => {
+          const uniqueWrong = new Map();
+          for (const item of history.value) {
+            if (item.isError && !uniqueWrong.has(item.scramble)) {
+              uniqueWrong.set(item.scramble, { id: item.id, scramble: item.scramble, solution: item.solution });
+            }
+          }
+          return Array.from(uniqueWrong.values());
+        });
         const isMobile = ref(/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent));
         const leftTab = ref('history');
         const expandedHistoryId = ref(null);
@@ -995,17 +1136,9 @@
 
         const formattedTime = computed(() => formatTime(timerDisplayMs.value));
 
-        watch(history, (newVal) => {
-          saveHistoryToStorage(newVal);
-          const wrongItems = newVal.filter(item => item.isError === true);
-          const uniqueWrongMap = new Map();
-          wrongItems.forEach(item => {
-            if (!uniqueWrongMap.has(item.scramble)) {
-              uniqueWrongMap.set(item.scramble, { id: item.id, scramble: item.scramble, solution: item.solution });
-            }
-          });
-          errorScrambles.value = Array.from(uniqueWrongMap.values());
-          saveErrorsToStorage(errorScrambles.value);
+        watch(historyStore, () => {
+          saveHistoryToStorage('cmll', historyStore.cmll);
+          saveHistoryToStorage('f2l', historyStore.f2l);
         }, { deep: true });
 
         const startTimerDisplay = () => {
@@ -1028,25 +1161,25 @@
         };
 
         const deleteRecord = (id) => {
-          history.value = history.value.filter(item => item.id !== id);
+          const list = history.value;
+          const idx = list.findIndex(item => item.id === id);
+          if (idx !== -1) list.splice(idx, 1);
           if (expandedHistoryId.value === id) expandedHistoryId.value = null;
         };
 
         const deleteErrorItem = (id) => {
           const target = errorScrambles.value.find(i => i.id === id);
           if (!target) return;
-          errorScrambles.value = errorScrambles.value.filter(i => i.id !== id);
           history.value.forEach(item => {
-            if (item.scramble === target.scramble && item.solution === target.solution && item.isError) {
+            if (item.isError && item.scramble === target.scramble && item.solution === target.solution) {
               item.isError = false;
             }
           });
-          saveErrorsToStorage(errorScrambles.value);
         };
 
         const clearHistory = () => {
           if (confirm('确定要清空所有成绩记录吗？')) {
-            history.value = [];
+            history.value.splice(0);
             expandedHistoryId.value = null;
           }
         };
@@ -1054,9 +1187,32 @@
         const clearAllErrors = () => {
           if (confirm('确定要清空所有错误公式吗？')) {
             history.value.forEach(item => item.isError = false);
-            errorScrambles.value = [];
-            saveErrorsToStorage(errorScrambles.value);
           }
+        };
+
+        const resetSolveSession = () => {
+          if (animationFrameId.value) cancelAnimationFrame(animationFrameId.value);
+          animationFrameId.value = null;
+          isRunning.value = false;
+          timerStartTime.value = null;
+          timerDisplayMs.value = 0;
+          phase.value = 'IDLE';
+          hardwareMoveIndex.value = 0;
+          executedBuffer.value = [];
+          hasError.value = false;
+          errorSuggestion.value = '';
+          lastMove.value = null;
+        };
+
+        const switchMode = (nextMode) => {
+          if (nextMode !== 'cmll' && nextMode !== 'f2l') return;
+          if (nextMode === mode.value) return;
+          mode.value = nextMode;
+          localStorage.setItem('alg_mode', nextMode);
+          resetSolveSession();
+          expandedHistoryId.value = null;
+          currentObj.value = generateRandomScrambleObj(nextMode);
+          document.title = `${nextMode === 'f2l' ? 'F2L' : 'CMLL'} 计时器 · 智能魔方同步`;
         };
 
         const cubeConnected = ref(false);
@@ -1158,6 +1314,7 @@
             phase.value = 'SOLVING';
             isRunning.value = true;
             solveStartTime.value = performance.now();
+            timerStartTime.value = solveStartTime.value;
             startTimerDisplay();
             return;
           }
@@ -1220,14 +1377,28 @@
 
         const connectCube = async () => {
           if (cubeConnecting.value) return;
+
+          // 先做环境检测，不满足条件时明确告诉用户原因
+          if (bluetoothBlockReason.value) {
+            alert('无法连接魔方：\n' + bluetoothBlockReason.value);
+            return;
+          }
+          if (!window.puzzles || !window.connectSmartCube) {
+            alert('SDK 还没有加载完成，请稍等几秒后重试；如果一直如此，请检查网络能否访问 CDN。');
+            return;
+          }
+
           cubeConnecting.value = true;
 
           try {
-            if (!window.puzzles || !window.connectSmartCube) {
-              alert('SDK未加载完全'); cubeConnecting.value = false; return;
-            }
-            kpuzzle = await window.puzzles["3x3x3"].kpuzzle();
+            // 先调用 connectSmartCube（内部会 requestDevice），确保仍处于用户点击手势中
             cube = await window.connectSmartCube();
+            // 3D 模型只影响镜像显示，加载失败也不该阻断连接
+            try {
+              kpuzzle = await window.puzzles["3x3x3"].kpuzzle();
+            } catch (e) {
+              console.error('3D 模型加载失败:', e);
+            }
             cubeConnected.value = true;
             cubeConnecting.value = false;
 
@@ -1239,9 +1410,8 @@
                 // 核心：先将判定抽离出来，保证不会被网络卡住
                 if (stateEvent.facelets && phase.value === 'SOLVING') {
                   const cleanFacelets = stateEvent.facelets.trim().replace(/\s+/g, "");
-                  const cmllRegex = /^U[URFDLB]U[URFDLB]U[URFDLB]U[URFDLB]UR[URFDLB]RRRRRRRF[URFDLB]FFFFF[URFDLB]FD[URFDLB]DDDDD[URFDLB]DL[URFDLB]LLLLLLLB[URFDLB]BBBBB[URFDLB]B$/;
-                  
-                  if (cmllRegex.test(cleanFacelets)) {
+                  const solvedRegex = SOLVED_REGEX_BY_MODE[mode.value];
+                  if (solvedRegex.test(cleanFacelets)) {
                     stopTimerDisplay();
                     const solveEndTime = performance.now();
                     const finalTime = solveEndTime - solveStartTime.value;
@@ -1264,7 +1434,7 @@
                     phase.value = 'IDLE';
                     isRunning.value = false;
                     hardwareMoveIndex.value = 0;
-                    currentObj.value = generateRandomScrambleObj();
+                    currentObj.value = generateRandomScrambleObj(mode.value);
                     timerDisplayMs.value = finalTime;
                     executedBuffer.value = [];
                     hasError.value = false;
@@ -1313,6 +1483,12 @@
             console.error('连接失败', error);
             cubeConnected.value = false;
             cubeConnecting.value = false;
+            const msg = (error && (error.message || error.name)) ? String(error.message || error.name) : String(error);
+            let extra = '';
+            if (/gesture|activation|permission|security/i.test(msg)) {
+              extra = '\n（浏览器要求连接必须由点击直接触发，请再点一次“连接魔方”）';
+            }
+            alert('连接魔方失败：' + msg + extra);
           }
         };
 
@@ -1341,12 +1517,13 @@
         });
 
         return {
+          mode, switchMode,
           currentScramble, displayScrambleMoves, currentMoveIndex, hasError, errorSuggestion,
           isRunning, timerStartTime, formattedTime, statusText, hintText,
           history, reversedHistory, errorScrambles, reversedErrorScrambles,
           isMobile, deleteRecord, deleteErrorItem, clearHistory, clearAllErrors, formatTime,
           correctCount, errorCount, avgCorrectTime, leftTab, expandedHistoryId, toggleHistoryExpand,
-          cubeConnected, cubeConnecting, connectCube, disconnectCube,
+          cubeConnected, cubeConnecting, connectCube, disconnectCube, bluetoothBlockReason,
           cubeWidgetRef, cubeWidgetStyle, startResize,
           limitObs, limitSolve, saveSettings
         };
