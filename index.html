@@ -1835,7 +1835,9 @@
                     const patternObj = new window.KPattern(kpuzzle, stateEvent.pattern.patternData);
                     const solutionAlg = await window.solveCube(patternObj);
                     const scrambleAlg = solutionAlg.invert();
-                    twistyPlayer.experimentalSetupAlg = scrambleAlg.toString();
+                    
+                    const setupAlg = new window.Alg(scrambleAlg.toString()).concat(new window.Alg("x2 y2"));
+                    twistyPlayer.experimentalSetupAlg = setupAlg;
                     twistyPlayer.experimentalSetupAnchor = "start";
                   } catch (e) {
                     console.error('3D 同步失败:', e);
