@@ -1070,7 +1070,7 @@
                 {{ cubeConnected ? '已连接' : '未连接' }}
               </span>
             </div>
-            <twisty-player id="player" puzzle="3x3x3" visualization="3D" background="none" control-panel="none"></twisty-player>
+            <twisty-player id="player" puzzle="3x3x3" visualization="3D" background="none" control-panel="none" experimental-setup-alg="x2 y2"></twisty-player>
             <button 
               class="cube-btn" 
               :class="{ disconnect: cubeConnected }"
@@ -1097,6 +1097,8 @@
   <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
   <script type="module" src="https://cdn.cubing.net/v0/js/cubing/twisty"></script>
   <script type="module">
+    import { Alg } from "https://cdn.cubing.net/v0/js/cubing/alg";
+    window.Alg = Alg; 
     import { connectSmartCube } from 'https://cdn.jsdelivr.net/npm/btcube-web@latest/dist/index.js';
     window.connectSmartCube = connectSmartCube;
     import { KPattern } from "https://cdn.cubing.net/v0/js/cubing/kpuzzle";
