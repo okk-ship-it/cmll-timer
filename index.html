@@ -381,12 +381,23 @@
       margin-bottom: 3rem; 
     }
     .scramble-label {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
       font-size: 0.85rem;
       text-transform: uppercase;
       letter-spacing: 3px;
       color: #8892b0;
       margin-bottom: 0.8rem;
       font-weight: 500;
+    }
+    .scramble-status-text {
+      min-width: 0;
+    }
+    .scramble-next {
+      align-self: center;
     }
     .scramble-display {
       background: #0b0e14;
@@ -473,6 +484,7 @@
       align-items: center;
       justify-content: center; 
       gap: 12px;
+      flex-wrap: wrap;
     }
     .key-badge {
       background: #1f2a3f;
@@ -483,6 +495,23 @@
       color: #aac8ff;
       border-bottom: 3px solid #0e131f;
       font-size: 1.1rem;
+    }
+    .next-btn {
+      background: #1f2a3f;
+      border: 1px solid #3e4a6b;
+      color: #aac8ff;
+      border-radius: 20px;
+      padding: 0.3rem 0.9rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      transition: 0.2s;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .next-btn:hover {
+      background: #2a3a5c;
     }
 
     .cube-widget {
@@ -675,6 +704,7 @@
         margin-bottom: 10px;
       }
       .scramble-label {
+        gap: 6px;
         font-size: 0.62rem;
         letter-spacing: 1px;
         margin-bottom: 4px;
@@ -709,6 +739,10 @@
         margin-top: 8px;
         font-size: 0.75rem;
         gap: 8px;
+      }
+      .next-btn {
+        font-size: 0.7rem;
+        padding: 0.2rem 0.6rem;
       }
       .key-badge {
         font-size: 0.75rem;
@@ -889,6 +923,9 @@
       .timer-helper {
         margin-top: 10px;
       }
+      .next-btn {
+        font-size: 0.75rem;
+      }
       .cube-widget {
         position: static !important;
         width: 100% !important;
@@ -1028,7 +1065,8 @@
             <div class="scramble-section">
               <div class="scramble-label">
                 <span class="mode-pill">{{ mode === 'f2l' ? 'F2L' : 'CMLL' }}</span>
-                {{ statusText }}
+                <button class="next-btn scramble-next" @click.stop="nextScramble" title="不记录当前成绩，直接换下一条公式">下一条 ⏭</button>
+                <span class="scramble-status-text">{{ statusText }}</span>
               </div>
               <div class="scramble-display" :class="{ 'error-flash': hasError }">
                 <div class="scramble-text">
@@ -1070,7 +1108,7 @@
                 {{ cubeConnected ? '已连接' : '未连接' }}
               </span>
             </div>
-            <twisty-player id="player" puzzle="3x3x3" visualization="3D" background="none" control-panel="none"></twisty-player>
+            <twisty-player id="player" puzzle="3x3x3" visualization="3D" background="none" control-panel="none" experimental-setup-alg="x2 y2"></twisty-player>
             <button 
               class="cube-btn" 
               :class="{ disconnect: cubeConnected }"
@@ -1413,6 +1451,15 @@
         const errorSuggestion = ref('');
         const executedBuffer = ref([]);
         const lastMove = ref(null);
+
+        // 唤醒后先确认魔方已经回到当前模式的目标状态，才允许开始打乱
+        const wakeArmed = ref(false);
+        const isTargetState = ref(false);
+        let lastFacelets = '';
+        let scrambleStartTimer = null;
+        const refreshTargetState = () => {
+          isTargetState.value = lastFacelets ? SOLVED_REGEX_BY_MODE[mode.value].test(lastFacelets) : false;
+        };
         
         const isRunning = ref(false);
         const timerStartTime = ref(null); 
@@ -1421,8 +1468,14 @@
         const obsStartTime = ref(0);
         const solveStartTime = ref(0);
 
+        const modeLabel = computed(() => mode.value === 'f2l' ? 'F2L' : 'CMLL');
+
         const statusText = computed(() => {
-          if (phase.value === 'IDLE') return '等待魔方启动 (请做 R R\' 等动作唤醒)';
+          if (phase.value === 'IDLE') {
+            if (wakeArmed.value) return `等待恢复 ${modeLabel.value} 目标状态…`;
+            if (isTargetState.value) return `${modeLabel.value} 目标状态已就绪，做 R R' 开始打乱`;
+            return `请先复原到 ${modeLabel.value} 目标状态，再做 R R' 开始打乱`;
+          }
           if (phase.value === 'SCRAMBLING') return '正在打乱…';
           if (phase.value === 'OBSERVING') return '观察中… (拧动魔方开始复原)';
           if (phase.value === 'SOLVING') return '复原中…';
@@ -1430,7 +1483,10 @@
         });
 
         const hintText = computed(() => {
-          if (phase.value === 'IDLE') return '等待唤醒';
+          if (phase.value === 'IDLE') {
+            if (wakeArmed.value) return '检测到目标状态后自动开始打乱';
+            return isTargetState.value ? '已就绪，做 R R\' 开始' : '先复原到目标状态';
+          }
           if (phase.value === 'SCRAMBLING') return '请跟随上方公式打乱';
           if (phase.value === 'OBSERVING') return '⏳ 记录观察时间中…';
           if (phase.value === 'SOLVING') return '🔴 正在记录复原时间…';
@@ -1546,6 +1602,23 @@
           hasError.value = false;
           errorSuggestion.value = '';
           lastMove.value = null;
+          wakeArmed.value = false;
+          if (scrambleStartTimer) { clearTimeout(scrambleStartTimer); scrambleStartTimer = null; }
+        };
+
+        const startScrambling = () => {
+          if (scrambleStartTimer) { clearTimeout(scrambleStartTimer); scrambleStartTimer = null; }
+          wakeArmed.value = false;
+          phase.value = 'SCRAMBLING';
+          hardwareMoveIndex.value = 0;
+          hasError.value = false;
+          errorSuggestion.value = '';
+          lastMove.value = null;
+        };
+
+        const nextScramble = () => {
+          resetSolveSession();
+          currentObj.value = generateRandomScrambleObj(mode.value);
         };
 
         const switchMode = (nextMode) => {
@@ -1554,6 +1627,7 @@
           mode.value = nextMode;
           localStorage.setItem('alg_mode', nextMode);
           resetSolveSession();
+          refreshTargetState();
           expandedHistoryId.value = null;
           currentObj.value = generateRandomScrambleObj(nextMode);
           document.title = `${nextMode === 'f2l' ? 'F2L' : 'CMLL'} 计时器 · 智能魔方同步`;
@@ -1603,11 +1677,13 @@
         const processSingleMove = (move) => {
           if (phase.value === 'IDLE') {
             if (lastMove.value && invertSingleMove(lastMove.value) === move) {
-              phase.value = 'SCRAMBLING';
-              hardwareMoveIndex.value = 0; 
-              hasError.value = false;
-              errorSuggestion.value = '';
               lastMove.value = null;
+              if (isTargetState.value) {
+                startScrambling();
+              } else {
+                // 已唤醒但不在目标状态：停下来等魔方恢复到目标状态
+                wakeArmed.value = true;
+              }
             } else {
               lastMove.value = move;
             }
@@ -1796,39 +1872,58 @@
               cleanupCubeListeners();
 
               window._cubeStateSub = cube.events.state.subscribe(async (stateEvent) => {
-                // 核心：先将判定抽离出来，保证不会被网络卡住
-                if (stateEvent.facelets && phase.value === 'SOLVING') {
+                // 先把目标状态判定抽离出来，保证不会被 3D 同步卡住
+                let targetNow = false;
+                if (stateEvent.facelets) {
                   const cleanFacelets = stateEvent.facelets.trim().replace(/\s+/g, "");
-                  const solvedRegex = SOLVED_REGEX_BY_MODE[mode.value];
-                  if (solvedRegex.test(cleanFacelets)) {
-                    stopTimerDisplay();
-                    const solveEndTime = performance.now();
-                    const finalTime = solveEndTime - solveStartTime.value;
-                    const obsTime = solveStartTime.value - obsStartTime.value;
+                  lastFacelets = cleanFacelets;
+                  targetNow = SOLVED_REGEX_BY_MODE[mode.value].test(cleanFacelets);
+                  isTargetState.value = targetNow;
 
-                    let isExceeded = false;
-                    if (obsTime / 1000 > limitObs.value) isExceeded = true;
-                    if (finalTime / 1000 > limitSolve.value) isExceeded = true;
-
-                    history.value.push({
-                      id: Date.now() + Math.random(),
-                      time: finalTime,
-                      obsTime: obsTime,
-                      scramble: currentScramble.value,
-                      solution: currentObj.value.solution,
-                      timestamp: Date.now(),
-                      isError: isExceeded 
-                    });
-
-                    phase.value = 'IDLE';
-                    isRunning.value = false;
-                    hardwareMoveIndex.value = 0;
-                    currentObj.value = generateRandomScrambleObj(mode.value);
-                    timerDisplayMs.value = finalTime;
-                    executedBuffer.value = [];
-                    hasError.value = false;
-                    errorSuggestion.value = '';
+                  // 唤醒后如果还不在目标状态，等恢复到目标状态再自动开始打乱。
+                  // GAN 的 state 事件会先于 move 事件到达，这里延后一拍，
+                  // 避免把“把魔方转回目标状态”的那一步算进打乱。
+                  if (phase.value === 'IDLE' && wakeArmed.value && targetNow && !scrambleStartTimer) {
+                    scrambleStartTimer = setTimeout(() => {
+                      scrambleStartTimer = null;
+                      if (phase.value === 'IDLE' && wakeArmed.value && isTargetState.value) {
+                        startScrambling();
+                      }
+                    }, 0);
                   }
+                }
+
+                if (targetNow && phase.value === 'SOLVING') {
+                  stopTimerDisplay();
+                  const solveEndTime = performance.now();
+                  const finalTime = solveEndTime - solveStartTime.value;
+                  const obsTime = solveStartTime.value - obsStartTime.value;
+
+                  let isExceeded = false;
+                  if (obsTime / 1000 > limitObs.value) isExceeded = true;
+                  if (finalTime / 1000 > limitSolve.value) isExceeded = true;
+
+                  history.value.push({
+                    id: Date.now() + Math.random(),
+                    time: finalTime,
+                    obsTime: obsTime,
+                    scramble: currentScramble.value,
+                    solution: currentObj.value.solution,
+                    timestamp: Date.now(),
+                    isError: isExceeded 
+                  });
+
+                  phase.value = 'IDLE';
+                  isRunning.value = false;
+                  hardwareMoveIndex.value = 0;
+                  currentObj.value = generateRandomScrambleObj(mode.value);
+                  timerDisplayMs.value = finalTime;
+                  executedBuffer.value = [];
+                  hasError.value = false;
+                  errorSuggestion.value = '';
+                  wakeArmed.value = false;
+                  lastMove.value = null;
+                  if (scrambleStartTimer) { clearTimeout(scrambleStartTimer); scrambleStartTimer = null; }
                 }
 
                 // 3D 渲染放后面，卡顿也不影响停表
@@ -1838,6 +1933,7 @@
                     const solutionAlg = await window.solveCube(patternObj);
                     const scrambleAlg = solutionAlg.invert();
                     
+
                     const setupAlg = new window.Alg(scrambleAlg.toString()).concat(new window.Alg("x2 y2"));
                     twistyPlayer.experimentalSetupAlg = setupAlg;
                     twistyPlayer.experimentalSetupAnchor = "start";
@@ -1907,6 +2003,10 @@
           cube = null;
           cubeConnected.value = false;
           cubeMac.value = '';
+          isTargetState.value = false;
+          lastFacelets = '';
+          wakeArmed.value = false;
+          if (scrambleStartTimer) { clearTimeout(scrambleStartTimer); scrambleStartTimer = null; }
           const b = document.getElementById('battery'); if (b) b.textContent = '—';
           const g = document.getElementById('gyro-data'); if (g) g.textContent = '—';
           const twistyPlayer = document.getElementById('player');
@@ -1920,7 +2020,7 @@
         });
 
         return {
-          mode, switchMode,
+          mode, switchMode, nextScramble,
           currentScramble, displayScrambleMoves, currentMoveIndex, hasError, errorSuggestion,
           isRunning, timerStartTime, formattedTime, statusText, hintText,
           history, reversedHistory, errorScrambles, reversedErrorScrambles,
