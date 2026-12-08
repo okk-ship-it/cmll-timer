@@ -863,7 +863,7 @@
       }
       .cube-widget twisty-player {
         flex: 1;
-        min-height: 0;
+        min-height: 100px;
         border-radius: 10px;
       }
       .cube-btn {
@@ -1217,6 +1217,9 @@
       cmll: CMLL_SOLVED_REGEX,
       f2l: F2L_SOLVED_REGEX
     };
+
+    // 3D 播放器坐标（白底）相对硬件坐标的映射：U<->D, R<->L, F/B 不变
+    const PLAYER_FACE_MAP = { 'U': 'D', 'D': 'U', 'R': 'L', 'L': 'R', 'F': 'F', 'B': 'B' };
 
     const ALG_LISTS_BY_MODE = {
       cmll: RAW_CMLL_ALGS,
@@ -1637,6 +1640,7 @@
         const cubeConnecting = ref(false);
         let cube = null;
         let kpuzzle = null;
+        let playerSessionId = 0;
 
         const cubeWidgetRef = ref(null);
         const cubeWidth = ref(450);
@@ -1871,7 +1875,68 @@
             if (twistyPlayer) {
               cleanupCubeListeners();
 
+              const sessionId = ++playerSessionId;
+              let playerLastStateEvent = null;
+              let playerIdleTimer = null;
+              let playerCorrectionToken = 0;
+
+              // 连接后默认显示白底朝向；平时用 move 事件增量播放，空闲时再校准一次
+              twistyPlayer.experimentalSetupAlg = "x2 y2";
+              twistyPlayer.experimentalSetupAnchor = "start";
+              twistyPlayer.alg = "";
+
+              const addPlayerMove = (move) => {
+                if (!move || typeof twistyPlayer.experimentalAddMove !== 'function') return;
+                try {
+                  twistyPlayer.experimentalAddMove(move);
+                } catch (e) {
+                  console.error('3D 播放失败:', e);
+                }
+              };
+
+              const mapPlayerMove = (moveStr) => {
+                const face = moveStr[0];
+                return (PLAYER_FACE_MAP[face] || face) + moveStr.slice(1);
+              };
+
+              const applyPlayerMove = (moveEvent) => {
+                if (!moveEvent) return;
+                addPlayerMove(mapPlayerMove(moveEvent.move));
+              };
+
+              // 空闲 300ms 后，用一次 solveCube 把 3D 状态校准到真实状态。
+              // 期间只要有新动作就取消本次校准，避免把旧状态盖回去。
+              const schedulePlayerCorrection = () => {
+                if (playerIdleTimer) clearTimeout(playerIdleTimer);
+                const token = ++playerCorrectionToken;
+                playerIdleTimer = setTimeout(async () => {
+                  playerIdleTimer = null;
+                  if (token !== playerCorrectionToken || sessionId !== playerSessionId) return;
+                  const stateEvent = playerLastStateEvent;
+                  if (!stateEvent || !stateEvent.pattern || !window.KPattern || !window.solveCube) return;
+                  try {
+                    const patternObj = new window.KPattern(kpuzzle, stateEvent.pattern.patternData);
+                    const solutionAlg = await window.solveCube(patternObj);
+                    if (token !== playerCorrectionToken || sessionId !== playerSessionId) return;
+                    const scrambleAlg = solutionAlg.invert();
+                    const setupAlg = new window.Alg(scrambleAlg.toString()).concat(new window.Alg("x2 y2"));
+                    twistyPlayer.experimentalSetupAlg = setupAlg;
+                    twistyPlayer.experimentalSetupAnchor = "start";
+                    twistyPlayer.alg = "";
+                  } catch (e) {
+                    if (token === playerCorrectionToken && sessionId === playerSessionId) {
+                      console.error('3D 校准失败:', e);
+                    }
+                  }
+                }, 300);
+              };
+
               window._cubeStateSub = cube.events.state.subscribe(async (stateEvent) => {
+                if (isMobile.value) {
+                  playerLastStateEvent = stateEvent;
+                  schedulePlayerCorrection();
+                }
+
                 // 先把目标状态判定抽离出来，保证不会被 3D 同步卡住
                 let targetNow = false;
                 if (stateEvent.facelets) {
@@ -1926,14 +1991,12 @@
                   if (scrambleStartTimer) { clearTimeout(scrambleStartTimer); scrambleStartTimer = null; }
                 }
 
-                // 3D 渲染放后面，卡顿也不影响停表
-                if (stateEvent.facelets && stateEvent.pattern) {
+                // 桌面端保留原来的整状态同步；手机端走上面的 move 增量播放，避免反复调用求解器
+                if (!isMobile.value && stateEvent.facelets && stateEvent.pattern) {
                   try {
                     const patternObj = new window.KPattern(kpuzzle, stateEvent.pattern.patternData);
                     const solutionAlg = await window.solveCube(patternObj);
                     const scrambleAlg = solutionAlg.invert();
-                    
-
                     const setupAlg = new window.Alg(scrambleAlg.toString()).concat(new window.Alg("x2 y2"));
                     twistyPlayer.experimentalSetupAlg = setupAlg;
                     twistyPlayer.experimentalSetupAnchor = "start";
@@ -1945,7 +2008,29 @@
 
               if (cube.events.moves) {
                 window._cubeMovesSub = cube.events.moves.subscribe((moveEvent) => {
+                  const wasScrambling = phase.value === 'SCRAMBLING';
+                  const indexBefore = hardwareMoveIndex.value;
                   handleCubeMove(moveEvent.move);
+
+                  if (isMobile.value) {
+                    if (wasScrambling) {
+                      const expectedBefore = hardwareMoves.value[indexBefore];
+                      if (hardwareMoveIndex.value > indexBefore) {
+                        // 打乱按人类公式播放，宽层 r/l 才不会变成硬件上报的另一侧单面
+                        const displayMove = displayScrambleMoves.value[indexBefore];
+                        addPlayerMove(displayMove || mapPlayerMove(moveEvent.move));
+                      } else if (hasError.value) {
+                        applyPlayerMove(moveEvent);
+                      } else if (expectedBefore && expectedBefore.includes('2')) {
+                        // 双转被硬件拆成两次单转：等第二下完成再一次性播放
+                      } else {
+                        applyPlayerMove(moveEvent);
+                      }
+                    } else {
+                      applyPlayerMove(moveEvent);
+                    }
+                    schedulePlayerCorrection();
+                  }
                 });
               }
 
@@ -2006,11 +2091,18 @@
           isTargetState.value = false;
           lastFacelets = '';
           wakeArmed.value = false;
+          playerSessionId++;
           if (scrambleStartTimer) { clearTimeout(scrambleStartTimer); scrambleStartTimer = null; }
           const b = document.getElementById('battery'); if (b) b.textContent = '—';
           const g = document.getElementById('gyro-data'); if (g) g.textContent = '—';
           const twistyPlayer = document.getElementById('player');
-          if (twistyPlayer) twistyPlayer.experimentalSetupAlg = "";
+          if (twistyPlayer) {
+            try {
+              twistyPlayer.alg = "";
+              twistyPlayer.experimentalSetupAlg = "x2 y2";
+              twistyPlayer.experimentalSetupAnchor = "start";
+            } catch (e) {}
+          }
         };
 
         onUnmounted(() => {
