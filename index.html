@@ -1640,7 +1640,6 @@
         const cubeConnecting = ref(false);
         let cube = null;
         let kpuzzle = null;
-        let playerSessionId = 0;
 
         const cubeWidgetRef = ref(null);
         const cubeWidth = ref(450);
@@ -1875,14 +1874,8 @@
             if (twistyPlayer) {
               cleanupCubeListeners();
 
-              const sessionId = ++playerSessionId;
-              let playerLastStateEvent = null;
-              let playerIdleTimer = null;
-              let playerCorrectionToken = 0;
-
-              // 连接后默认显示白底朝向；平时用 move 事件增量播放，空闲时再校准一次
-              // 用 attribute 而不是直接赋属性：即使手机端 twisty-player 还没升级完成，
-              // 属性也会在组件升级时生效，避免自定义元素属性被提前赋值“冻结”。
+              // 连接后默认显示白底朝向；之后所有动作通过 move 事件直接播放。
+              // 不再定时用求解器重置 setup，避免手机上每转一步就弹回复原状态。
               twistyPlayer.setAttribute('experimental-setup-alg', 'x2 y2');
               twistyPlayer.setAttribute('experimental-setup-anchor', 'start');
 
@@ -1905,41 +1898,7 @@
                 addPlayerMove(mapPlayerMove(moveEvent.move));
               };
 
-              // 空闲 300ms 后，用一次 solveCube 把 3D 状态校准到真实状态。
-              // 期间只要有新动作就取消本次校准，避免把旧状态盖回去。
-              const schedulePlayerCorrection = () => {
-                if (playerIdleTimer) clearTimeout(playerIdleTimer);
-                const token = ++playerCorrectionToken;
-                playerIdleTimer = setTimeout(async () => {
-                  playerIdleTimer = null;
-                  if (token !== playerCorrectionToken || sessionId !== playerSessionId) return;
-                  const stateEvent = playerLastStateEvent;
-                  if (!stateEvent || !stateEvent.pattern || !window.KPattern || !window.solveCube) return;
-                  try {
-                    const patternObj = new window.KPattern(kpuzzle, stateEvent.pattern.patternData);
-                    const solutionAlg = await window.solveCube(patternObj);
-                    if (token !== playerCorrectionToken || sessionId !== playerSessionId) return;
-                    const scrambleAlg = solutionAlg.invert();
-                    // 用 attribute + 字符串，兼容手机端组件升级时序
-                    twistyPlayer.setAttribute('experimental-setup-alg', `${scrambleAlg.toString()} x2 y2`.trim());
-                    twistyPlayer.setAttribute('experimental-setup-anchor', 'start');
-                    if (typeof twistyPlayer.experimentalAddMove === 'function') {
-                      twistyPlayer.alg = "";
-                    }
-                  } catch (e) {
-                    if (token === playerCorrectionToken && sessionId === playerSessionId) {
-                      console.error('3D 校准失败:', e);
-                    }
-                  }
-                }, 800);
-              };
-
               window._cubeStateSub = cube.events.state.subscribe(async (stateEvent) => {
-                if (isMobile.value) {
-                  playerLastStateEvent = stateEvent;
-                  schedulePlayerCorrection();
-                }
-
                 // 先把目标状态判定抽离出来，保证不会被 3D 同步卡住
                 let targetNow = false;
                 if (stateEvent.facelets) {
@@ -2031,7 +1990,6 @@
                     } else {
                       applyPlayerMove(moveEvent);
                     }
-                    schedulePlayerCorrection();
                   }
                 });
               }
@@ -2093,7 +2051,6 @@
           isTargetState.value = false;
           lastFacelets = '';
           wakeArmed.value = false;
-          playerSessionId++;
           if (scrambleStartTimer) { clearTimeout(scrambleStartTimer); scrambleStartTimer = null; }
           const b = document.getElementById('battery'); if (b) b.textContent = '—';
           const g = document.getElementById('gyro-data'); if (g) g.textContent = '—';
