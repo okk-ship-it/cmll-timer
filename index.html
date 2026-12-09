@@ -1881,9 +1881,10 @@
               let playerCorrectionToken = 0;
 
               // 连接后默认显示白底朝向；平时用 move 事件增量播放，空闲时再校准一次
-              twistyPlayer.experimentalSetupAlg = "x2 y2";
-              twistyPlayer.experimentalSetupAnchor = "start";
-              twistyPlayer.alg = "";
+              // 用 attribute 而不是直接赋属性：即使手机端 twisty-player 还没升级完成，
+              // 属性也会在组件升级时生效，避免自定义元素属性被提前赋值“冻结”。
+              twistyPlayer.setAttribute('experimental-setup-alg', 'x2 y2');
+              twistyPlayer.setAttribute('experimental-setup-anchor', 'start');
 
               const addPlayerMove = (move) => {
                 if (!move || typeof twistyPlayer.experimentalAddMove !== 'function') return;
@@ -1919,16 +1920,18 @@
                     const solutionAlg = await window.solveCube(patternObj);
                     if (token !== playerCorrectionToken || sessionId !== playerSessionId) return;
                     const scrambleAlg = solutionAlg.invert();
-                    const setupAlg = new window.Alg(scrambleAlg.toString()).concat(new window.Alg("x2 y2"));
-                    twistyPlayer.experimentalSetupAlg = setupAlg;
-                    twistyPlayer.experimentalSetupAnchor = "start";
-                    twistyPlayer.alg = "";
+                    // 用 attribute + 字符串，兼容手机端组件升级时序
+                    twistyPlayer.setAttribute('experimental-setup-alg', `${scrambleAlg.toString()} x2 y2`.trim());
+                    twistyPlayer.setAttribute('experimental-setup-anchor', 'start');
+                    if (typeof twistyPlayer.experimentalAddMove === 'function') {
+                      twistyPlayer.alg = "";
+                    }
                   } catch (e) {
                     if (token === playerCorrectionToken && sessionId === playerSessionId) {
                       console.error('3D 校准失败:', e);
                     }
                   }
-                }, 300);
+                }, 800);
               };
 
               window._cubeStateSub = cube.events.state.subscribe(async (stateEvent) => {
@@ -1997,9 +2000,8 @@
                     const patternObj = new window.KPattern(kpuzzle, stateEvent.pattern.patternData);
                     const solutionAlg = await window.solveCube(patternObj);
                     const scrambleAlg = solutionAlg.invert();
-                    const setupAlg = new window.Alg(scrambleAlg.toString()).concat(new window.Alg("x2 y2"));
-                    twistyPlayer.experimentalSetupAlg = setupAlg;
-                    twistyPlayer.experimentalSetupAnchor = "start";
+                    twistyPlayer.setAttribute('experimental-setup-alg', `${scrambleAlg.toString()} x2 y2`.trim());
+                    twistyPlayer.setAttribute('experimental-setup-anchor', 'start');
                   } catch (e) {
                     console.error('3D 同步失败:', e);
                   }
@@ -2098,9 +2100,11 @@
           const twistyPlayer = document.getElementById('player');
           if (twistyPlayer) {
             try {
-              twistyPlayer.alg = "";
-              twistyPlayer.experimentalSetupAlg = "x2 y2";
-              twistyPlayer.experimentalSetupAnchor = "start";
+              twistyPlayer.setAttribute('experimental-setup-alg', 'x2 y2');
+              twistyPlayer.setAttribute('experimental-setup-anchor', 'start');
+              if (typeof twistyPlayer.experimentalAddMove === 'function') {
+                twistyPlayer.alg = "";
+              }
             } catch (e) {}
           }
         };
