@@ -1085,7 +1085,8 @@
                 </div>
               </div>
               <div class="error-tip">
-                <span v-if="hasError">❌ 转动错误！建议撤销：{{ errorSuggestion }}</span>
+                <span v-if="errorResetNeeded">⚠️ 错误过多，请把魔方复原到目标状态</span>
+                <span v-else-if="hasError">❌ 转动错误！建议撤销：{{ errorSuggestion }}</span>
               </div>
             </div>
 
@@ -1296,7 +1297,21 @@
     // GAN 魔方解密协议需要蓝牙 MAC：桌面 Chrome 能自动从广播里读到，手机通常读不到，需要手动输入一次
     const GAN_MAC_STORAGE_PREFIX = 'gan_cube_mac_';
 
+    const HARDCODED_GAN_MAC = '0C:3D:5E:A9:2F:EF'; // ← 你的 GAN MAC
+
+    // 只有 GAN 魔方才需要 MAC 解密，奇异/魔域等不需要
+    function isGanDevice(device) {
+      const name = (device && device.name) || '';
+      return /gan/i.test(name);
+    }
+
+    
+
     function loadSavedGanMac(device) {
+      // 非 GAN 魔方不需要 MAC，直接返回 null，走库的默认流程
+      if (!isGanDevice(device)) return null;
+      // GAN：优先用硬编码 MAC
+      if (HARDCODED_GAN_MAC) return HARDCODED_GAN_MAC;
       try {
         if (!device || !device.id) return null;
         return localStorage.getItem(GAN_MAC_STORAGE_PREFIX + device.id) || null;
@@ -1452,6 +1467,12 @@
         const executedBuffer = ref([]);
         const lastMove = ref(null);
 
+        // 打乱错误缓冲：未撤销的错误动作超过 5 个时，要求先把魔方重置到目标状态
+        const MAX_SCRAMBLE_ERRORS = 5;
+        const scrambleErrorCount = ref(0);
+        const errorResetNeeded = ref(false);
+        let errorResetCheckTimer = null;
+
         // 唤醒后先确认魔方已经回到当前模式的目标状态，才允许开始打乱
         const wakeArmed = ref(false);
         const isTargetState = ref(false);
@@ -1471,6 +1492,7 @@
         const modeLabel = computed(() => mode.value === 'f2l' ? 'F2L' : 'CMLL');
 
         const statusText = computed(() => {
+          if (errorResetNeeded.value) return `错误过多：请将魔方重置到 ${modeLabel.value} 目标状态`;
           if (phase.value === 'IDLE') {
             if (wakeArmed.value) return `等待恢复 ${modeLabel.value} 目标状态…`;
             if (isTargetState.value) return `${modeLabel.value} 目标状态已就绪，做 R R' 开始打乱`;
@@ -1483,6 +1505,7 @@
         });
 
         const hintText = computed(() => {
+          if (errorResetNeeded.value) return '复原到目标状态后自动重开本条打乱';
           if (phase.value === 'IDLE') {
             if (wakeArmed.value) return '检测到目标状态后自动开始打乱';
             return isTargetState.value ? '已就绪，做 R R\' 开始' : '先复原到目标状态';
@@ -1556,6 +1579,39 @@
           isRunning.value = false;
         };
 
+        const clearScrambleErrorState = () => {
+          scrambleErrorCount.value = 0;
+          errorResetNeeded.value = false;
+          executedBuffer.value = [];
+          hasError.value = false;
+          errorSuggestion.value = '';
+          if (errorResetCheckTimer) {
+            clearTimeout(errorResetCheckTimer);
+            errorResetCheckTimer = null;
+          }
+        };
+
+        // 记录一个未撤销的错误动作；超过阈值就进入“等待重置”状态
+        const noteScrambleError = () => {
+          if (errorResetNeeded.value) return;
+          scrambleErrorCount.value++;
+          if (scrambleErrorCount.value > MAX_SCRAMBLE_ERRORS) {
+            errorResetNeeded.value = true;
+            executedBuffer.value = [];
+            errorSuggestion.value = '';
+            hasError.value = true;
+          }
+        };
+
+        // 用户把魔方转回目标状态后：清空错误缓冲，重开当前这条打乱
+        const finishScrambleErrorReset = () => {
+          if (!errorResetNeeded.value || !isTargetState.value) return;
+          clearScrambleErrorState();
+          hardwareMoveIndex.value = 0;
+          phase.value = 'SCRAMBLING';
+          lastMove.value = null;
+        };
+
         const toggleHistoryExpand = (id) => {
           expandedHistoryId.value = expandedHistoryId.value === id ? null : id;
         };
@@ -1598,9 +1654,7 @@
           timerDisplayMs.value = 0;
           phase.value = 'IDLE';
           hardwareMoveIndex.value = 0;
-          executedBuffer.value = [];
-          hasError.value = false;
-          errorSuggestion.value = '';
+          clearScrambleErrorState();
           lastMove.value = null;
           wakeArmed.value = false;
           if (scrambleStartTimer) { clearTimeout(scrambleStartTimer); scrambleStartTimer = null; }
@@ -1611,8 +1665,7 @@
           wakeArmed.value = false;
           phase.value = 'SCRAMBLING';
           hardwareMoveIndex.value = 0;
-          hasError.value = false;
-          errorSuggestion.value = '';
+          clearScrambleErrorState();
           lastMove.value = null;
         };
 
@@ -1700,13 +1753,13 @@
                   if (hardwareMoveIndex.value === hardwareMoves.value.length) {
                     phase.value = 'OBSERVING';
                     obsStartTime.value = performance.now();
-                    hasError.value = false;
-                    errorSuggestion.value = '';
+                    clearScrambleErrorState();
                   }
                 } else {
                   hasError.value = true;
                   executedBuffer.value = [move];
                   errorSuggestion.value = invertSingleMove(move);
+                  noteScrambleError();
                 }
               } else {
                 const lastAction = executedBuffer.value[executedBuffer.value.length - 1];
@@ -1714,9 +1767,9 @@
 
                 if (move === needToUndo) {
                   executedBuffer.value.pop();
+                  scrambleErrorCount.value = Math.max(0, scrambleErrorCount.value - 1);
                   if (executedBuffer.value.length === 0) {
-                    hasError.value = false;
-                    errorSuggestion.value = '';
+                    clearScrambleErrorState();
                   } else {
                     const nextLast = executedBuffer.value[executedBuffer.value.length - 1];
                     errorSuggestion.value = invertSingleMove(nextLast);
@@ -1724,6 +1777,7 @@
                 } else {
                   executedBuffer.value.push(move);
                   errorSuggestion.value = invertSingleMove(move);
+                  noteScrambleError();
                 }
               }
             }
@@ -1741,6 +1795,9 @@
         };
 
         const handleCubeMove = (moveStr) => {
+          // 错误过多时，等用户把魔方重置到目标状态；重置过程中的转动不参与打乱判定
+          if (errorResetNeeded.value) return;
+
           if (phase.value !== 'SCRAMBLING') {
             processSingleMove(moveStr);
             return;
@@ -1758,6 +1815,7 @@
               if (hardwareMoveIndex.value === hardwareMoves.value.length) {
                 phase.value = 'OBSERVING';
                 obsStartTime.value = performance.now();
+                clearScrambleErrorState();
               }
               return;
             }
@@ -1770,6 +1828,7 @@
                 hasError.value = true;
                 executedBuffer.value = [moveStr];
                 errorSuggestion.value = invertSingleMove(moveStr);
+                noteScrambleError();
                 return;
               }
             }
@@ -1782,11 +1841,13 @@
                 if (hardwareMoveIndex.value === hardwareMoves.value.length) {
                   phase.value = 'OBSERVING';
                   obsStartTime.value = performance.now();
+                  clearScrambleErrorState();
                 }
               } else {
                 hasError.value = true;
                 executedBuffer.value.push(moveStr);
                 errorSuggestion.value = invertSingleMove(moveStr);
+                noteScrambleError();
               }
               return;
             }
@@ -1795,28 +1856,14 @@
           processSingleMove(moveStr);
         };
 
-        // GAN 连接失败时，库会回调这里索要 MAC。手机浏览器读不到广播 MAC，所以向用户要一次
         const requestGanMac = async (device) => {
-          const deviceName = (device && device.name) || 'GAN 魔方';
-          let preset = loadSavedGanMac(device) || '';
-          while (true) {
-            const input = prompt(
-              '连接 GAN 魔方（' + deviceName + '）需要它的蓝牙 MAC 地址。\n' +
-              '手机浏览器读不到蓝牙广播里的 MAC，所以需要手动填写一次。\n\n' +
-              '在哪查看：在电脑 Chrome 上打开本页并连接一次魔方，3D 镜像下方会显示「MAC」。\n' +
-              '也可以查看魔方包装/说明书上的地址。\n\n' +
-              '格式：AA:BB:CC:DD:EE:FF',
-              preset
-            );
-            if (input === null) return null;
-            const mac = normalizeMacInput(input);
-            if (mac) {
-              saveGanMac(device, mac);
-              return mac;
-            }
-            alert('MAC 地址格式不正确：需要 12 位十六进制，例如 AA:BB:CC:DD:EE:FF。');
-            preset = input;
+          // 非 GAN 魔方：不弹窗、不返回 MAC
+          if (!isGanDevice(device)) return null;
+          if (HARDCODED_GAN_MAC) {
+            saveGanMac(device, HARDCODED_GAN_MAC);
+            return HARDCODED_GAN_MAC;
           }
+          return null;
         };
 
         const copyCubeMac = async () => {
@@ -1895,6 +1942,14 @@
                   targetNow = SOLVED_REGEX_BY_MODE[mode.value].test(cleanFacelets);
                   isTargetState.value = targetNow;
 
+                  // 错误缓冲超限后，等魔方稳定回到目标状态一会儿，再清空缓冲并重开本条打乱
+                  if (errorResetNeeded.value && targetNow && phase.value === 'SCRAMBLING' && !errorResetCheckTimer) {
+                    errorResetCheckTimer = setTimeout(() => {
+                      errorResetCheckTimer = null;
+                      finishScrambleErrorReset();
+                    }, 300);
+                  }
+
                   // 唤醒后如果还不在目标状态，等恢复到目标状态再自动开始打乱。
                   // GAN 的 state 事件会先于 move 事件到达，这里延后一拍，
                   // 避免把“把魔方转回目标状态”的那一步算进打乱。
@@ -1933,9 +1988,7 @@
                   hardwareMoveIndex.value = 0;
                   currentObj.value = generateRandomScrambleObj(mode.value);
                   timerDisplayMs.value = finalTime;
-                  executedBuffer.value = [];
-                  hasError.value = false;
-                  errorSuggestion.value = '';
+                  clearScrambleErrorState();
                   wakeArmed.value = false;
                   lastMove.value = null;
                   if (scrambleStartTimer) { clearTimeout(scrambleStartTimer); scrambleStartTimer = null; }
@@ -2019,6 +2072,7 @@
           isTargetState.value = false;
           lastFacelets = '';
           wakeArmed.value = false;
+          clearScrambleErrorState();
           if (scrambleStartTimer) { clearTimeout(scrambleStartTimer); scrambleStartTimer = null; }
           const b = document.getElementById('battery'); if (b) b.textContent = '—';
           const g = document.getElementById('gyro-data'); if (g) g.textContent = '—';
@@ -2042,7 +2096,7 @@
 
         return {
           mode, switchMode, nextScramble,
-          currentScramble, displayScrambleMoves, currentMoveIndex, hasError, errorSuggestion,
+          currentScramble, displayScrambleMoves, currentMoveIndex, hasError, errorSuggestion, errorResetNeeded,
           isRunning, timerStartTime, formattedTime, statusText, hintText,
           history, reversedHistory, errorScrambles, reversedErrorScrambles,
           isMobile, deleteRecord, deleteErrorItem, clearHistory, clearAllErrors, formatTime,
