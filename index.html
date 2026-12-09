@@ -1086,7 +1086,7 @@
               </div>
               <div class="error-tip">
                 <span v-if="errorResetNeeded">⚠️ 错误过多，请把魔方复原到目标状态</span>
-                <span v-else-if="hasError">❌ 转动错误！建议撤销：{{ errorSuggestion }}</span>
+                <span v-else-if="hasError">❌ 转动错误！执行撤销：{{ errorSuggestion }}</span>
               </div>
             </div>
 
@@ -1200,6 +1200,18 @@
       if (move.includes("2")) return move;
       if (move.includes("'")) return move.replace("'", "");
       return move + "'";
+    }
+
+    // 硬件上报的转动 -> 用户白底握持视角下的转动（U<->D, R<->L, F/B 不变）
+    const HARDWARE_TO_DISPLAY_FACE = { U: 'D', D: 'U', R: 'L', L: 'R', F: 'F', B: 'B' };
+    function toDisplayMove(move) {
+      if (!move) return move;
+      const face = move[0];
+      return (HARDWARE_TO_DISPLAY_FACE[face] || face) + move.slice(1);
+    }
+
+    function invertSingleMoveToDisplay(move) {
+      return toDisplayMove(invertSingleMove(move));
     }
 
     function invertAlg(alg) {
@@ -1758,7 +1770,7 @@
                 } else {
                   hasError.value = true;
                   executedBuffer.value = [move];
-                  errorSuggestion.value = invertSingleMove(move);
+                  errorSuggestion.value = invertSingleMoveToDisplay(move);
                   noteScrambleError();
                 }
               } else {
@@ -1772,11 +1784,11 @@
                     clearScrambleErrorState();
                   } else {
                     const nextLast = executedBuffer.value[executedBuffer.value.length - 1];
-                    errorSuggestion.value = invertSingleMove(nextLast);
+                    errorSuggestion.value = invertSingleMoveToDisplay(nextLast);
                   }
                 } else {
                   executedBuffer.value.push(move);
-                  errorSuggestion.value = invertSingleMove(move);
+                  errorSuggestion.value = invertSingleMoveToDisplay(move);
                   noteScrambleError();
                 }
               }
@@ -1827,7 +1839,7 @@
               } else {
                 hasError.value = true;
                 executedBuffer.value = [moveStr];
-                errorSuggestion.value = invertSingleMove(moveStr);
+                errorSuggestion.value = invertSingleMoveToDisplay(moveStr);
                 noteScrambleError();
                 return;
               }
@@ -1846,7 +1858,7 @@
               } else {
                 hasError.value = true;
                 executedBuffer.value.push(moveStr);
-                errorSuggestion.value = invertSingleMove(moveStr);
+                errorSuggestion.value = invertSingleMoveToDisplay(moveStr);
                 noteScrambleError();
               }
               return;
