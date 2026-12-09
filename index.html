@@ -1218,9 +1218,6 @@
       f2l: F2L_SOLVED_REGEX
     };
 
-    // 3D 播放器坐标（白底）相对硬件坐标的映射：U<->D, R<->L, F/B 不变
-    const PLAYER_FACE_MAP = { 'U': 'D', 'D': 'U', 'R': 'L', 'L': 'R', 'F': 'F', 'B': 'B' };
-
     const ALG_LISTS_BY_MODE = {
       cmll: RAW_CMLL_ALGS,
       f2l: RAW_F2L_ALGS
@@ -1617,8 +1614,6 @@
           hasError.value = false;
           errorSuggestion.value = '';
           lastMove.value = null;
-          // 每条打乱开始时，用最小步解校准 3D 的“初始状态”
-          if (playerStartSync) playerStartSync();
         };
 
         const nextScramble = () => {
@@ -1642,8 +1637,6 @@
         const cubeConnecting = ref(false);
         let cube = null;
         let kpuzzle = null;
-        let playerSessionId = 0;
-        let playerStartSync = null;
 
         const cubeWidgetRef = ref(null);
         const cubeWidth = ref(450);
@@ -1878,16 +1871,11 @@
             if (twistyPlayer) {
               cleanupCubeListeners();
 
-              // 连接后默认显示白底朝向；每条打乱开始时再用最小步解校准到真实初始状态
+              let stateSyncToken = 0;
+
+              // 连接后先显示白底朝向；每次状态事件再用最小步解把 3D 校准到真实状态
               twistyPlayer.setAttribute('experimental-setup-alg', 'x2 y2');
               twistyPlayer.setAttribute('experimental-setup-anchor', 'start');
-
-              const sessionId = ++playerSessionId;
-              let playerLastStateEvent = null;
-              let playerSyncing = false;
-              let playerMoveBuffer = [];
-              let playerSyncToken = 0;
-              let playerFirstSyncDone = false;
 
               const setTwistySetup = (setupStr) => {
                 if (typeof twistyPlayer.experimentalAddMove === 'function') {
@@ -1898,81 +1886,7 @@
                 twistyPlayer.setAttribute('experimental-setup-anchor', 'start');
               };
 
-              const addPlayerMove = (move) => {
-                if (!move || typeof twistyPlayer.experimentalAddMove !== 'function') return;
-                try {
-                  twistyPlayer.experimentalAddMove(move);
-                } catch (e) {
-                  console.error('3D 播放失败:', e);
-                }
-              };
-
-              const mapPlayerMove = (moveStr) => {
-                const face = moveStr[0];
-                return (PLAYER_FACE_MAP[face] || face) + moveStr.slice(1);
-              };
-
-              const applyPlayerMoveString = (moveStr) => {
-                if (!moveStr) return;
-                if (playerSyncing) {
-                  // 初始状态校准期间照常播放，校准完成后再以新 setup 重放
-                  playerMoveBuffer.push(moveStr);
-                  try { twistyPlayer.experimentalAddMove(moveStr); } catch (e) {}
-                  return;
-                }
-                addPlayerMove(moveStr);
-              };
-
-              const applyPlayerMove = (moveEvent) => {
-                if (!moveEvent) return;
-                applyPlayerMoveString(mapPlayerMove(moveEvent.move));
-              };
-
-              // 每条打乱开始时：用 solveCube 求最小步解，反向作为 setup，让 3D 从真实初始状态开始
-              const resyncPlayerAtStart = async (stateEvent) => {
-                if (!stateEvent || !stateEvent.pattern || !window.KPattern || !window.solveCube) return;
-                const token = ++playerSyncToken;
-                playerSyncing = true;
-                playerMoveBuffer = [];
-                try {
-                  const patternObj = new window.KPattern(kpuzzle, stateEvent.pattern.patternData);
-                  const solutionAlg = await window.solveCube(patternObj);
-                  if (sessionId !== playerSessionId || token !== playerSyncToken) return;
-                  const scrambleAlg = solutionAlg.invert();
-                  setTwistySetup(`${scrambleAlg.toString()} x2 y2`.trim());
-                  const buffered = playerMoveBuffer.slice();
-                  playerMoveBuffer = [];
-                  if (typeof twistyPlayer.experimentalAddMove === 'function') {
-                    twistyPlayer.alg = buffered.join(' ');
-                  }
-                  playerSyncing = false;
-                } catch (e) {
-                  if (sessionId !== playerSessionId || token !== playerSyncToken) return;
-                  console.error('3D 初始状态同步失败:', e);
-                  playerSyncing = false;
-                  playerMoveBuffer = [];
-                }
-              };
-
-              if (isMobile.value) {
-                playerStartSync = () => {
-                  // 等这一包数据的 state 事件先到（奇异是 move 先于 state），再用最新状态校准
-                  setTimeout(() => {
-                    if (playerLastStateEvent) resyncPlayerAtStart(playerLastStateEvent);
-                  }, 0);
-                };
-              } else {
-                playerStartSync = null;
-              }
-
               window._cubeStateSub = cube.events.state.subscribe(async (stateEvent) => {
-                playerLastStateEvent = stateEvent;
-
-                if (isMobile.value && !playerFirstSyncDone) {
-                  playerFirstSyncDone = true;
-                  resyncPlayerAtStart(stateEvent);
-                }
-
                 // 先把目标状态判定抽离出来，保证不会被 3D 同步卡住
                 let targetNow = false;
                 if (stateEvent.facelets) {
@@ -2027,11 +1941,13 @@
                   if (scrambleStartTimer) { clearTimeout(scrambleStartTimer); scrambleStartTimer = null; }
                 }
 
-                // 桌面端保留原来的整状态同步；手机端走上面的 move 增量播放，避免反复调用求解器
-                if (!isMobile.value && stateEvent.facelets && stateEvent.pattern) {
+                // 每次状态更新都用最小步解把 3D 校准到真实状态（初始状态）
+                if (stateEvent.facelets && stateEvent.pattern) {
                   try {
+                    const token = ++stateSyncToken;
                     const patternObj = new window.KPattern(kpuzzle, stateEvent.pattern.patternData);
                     const solutionAlg = await window.solveCube(patternObj);
+                    if (token !== stateSyncToken) return;
                     const scrambleAlg = solutionAlg.invert();
                     setTwistySetup(`${scrambleAlg.toString()} x2 y2`.trim());
                   } catch (e) {
@@ -2042,31 +1958,7 @@
 
               if (cube.events.moves) {
                 window._cubeMovesSub = cube.events.moves.subscribe((moveEvent) => {
-                  const phaseBefore = phase.value;
-                  const wasScrambling = phaseBefore === 'SCRAMBLING';
-                  const indexBefore = hardwareMoveIndex.value;
                   handleCubeMove(moveEvent.move);
-
-                  if (phaseBefore === 'IDLE' && phase.value === 'SCRAMBLING') {
-                    // 唤醒那一步已经包含在起转校准的初始状态里，不再重复播放
-                  } else if (isMobile.value) {
-                    if (wasScrambling) {
-                      const expectedBefore = hardwareMoves.value[indexBefore];
-                      if (hardwareMoveIndex.value > indexBefore) {
-                        // 打乱按人类公式播放，宽层 r/l 才不会变成硬件上报的另一侧单面
-                        const displayMove = displayScrambleMoves.value[indexBefore];
-                        applyPlayerMoveString(displayMove || mapPlayerMove(moveEvent.move));
-                      } else if (hasError.value) {
-                        applyPlayerMove(moveEvent);
-                      } else if (expectedBefore && expectedBefore.includes('2')) {
-                        // 双转被硬件拆成两次单转：等第二下完成再一次性播放
-                      } else {
-                        applyPlayerMove(moveEvent);
-                      }
-                    } else {
-                      applyPlayerMove(moveEvent);
-                    }
-                  }
                 });
               }
 
@@ -2127,8 +2019,6 @@
           isTargetState.value = false;
           lastFacelets = '';
           wakeArmed.value = false;
-          playerSessionId++;
-          playerStartSync = null;
           if (scrambleStartTimer) { clearTimeout(scrambleStartTimer); scrambleStartTimer = null; }
           const b = document.getElementById('battery'); if (b) b.textContent = '—';
           const g = document.getElementById('gyro-data'); if (g) g.textContent = '—';
